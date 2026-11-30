@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BOING! — Kinetic Poster</title>
+<meta name="description" content="BOING! BOING! — an interactive kinetic poster for a bouncing Saturday night.">
+<meta name="theme-color" content="#161616">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@900&display=swap">
+<style>
+:root{--page:#e6e6e6;--ink:#161616;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#161616;--ink:#e6e6e6}}
+:root[data-theme="dark"]{--page:#161616;--ink:#e6e6e6}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--page);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;overflow:hidden}
+#p{position:relative;cursor:pointer;touch-action:manipulation}
+#p canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#sw{display:flex;gap:10px}
+#sw button{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink);padding:0;cursor:pointer;opacity:.55}
+#sw button[aria-pressed="true"]{opacity:1}
+#sw button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+</style>
+</head>
+<body>
+<div id="p"><canvas id="g"></canvas><canvas id="o"></canvas></div>
+<div id="sw" role="group" aria-label="배경색"></div>
+<script>
+const W=1211.18,H=1906.07,CX=605.59,CY=152.38,R=152.38;
+const LINES=[[268.08,453.19,"BOING! BOING!"],[66.02,554.24,"BASS UP LIGHTS D"],[907.86,554.24,"O"],[977.17,554.24,"W"],[1077.46,554.24,"N"],[121.26,655.3,"FEET OFF THE F"],[833.25,655.3,"L"],[884.37,655.3,"OOR"],[289.8,756.35,"HEA"],[482.06,756.35,"R"],[543.95,756.35,"TS BE"],[801.38,756.35,"A"],[866.31,756.35,"T"],[165.64,857.4,"T"],[219.87,857.4,"O THE KICK DRUM"],[80.08,958.45,"JUMP A LI"],[537.17,958.45,"T"],[593.09,958.45,"TLE HIGHER"],[0.0,1059.51,"BOUNCE A LI"],[588.79,1059.51,"T"],[644.71,1059.51,"TLE "],[833.67,1059.51,"L"],[884.79,1059.51,"OUDER"],[229.64,1160.56,"KEEP IT M"],[685.38,1160.56,"O"],[754.68,1160.56,"V"],[819.61,1160.56,"ING"],[170.78,1261.61,"KEEP IT BOUNCING"],[94.73,1362.66,"FROM THE FIR"],[739.86,1362.66,"S"],[794.35,1362.66,"T BE"],[996.45,1362.66,"A"],[1061.38,1362.66,"T"],[170.44,1463.72,"T"],[224.67,1463.72,"O THE "],[526.05,1463.72,"L"],[578.85,1463.72,"A"],[646.73,1463.72,"S"],[701.21,1463.72,"T SONG"],[344.54,1564.77,"NO SI"],[593.72,1564.77,"T"],[649.63,1564.77,"TING"],[138.35,1665.82,"NO S"],[358.06,1665.82,"L"],[409.17,1665.82,"O"],[478.48,1665.82,"W"],[578.77,1665.82,"ING D"],[835.53,1665.82,"O"],[904.83,1665.82,"W"],[1005.12,1665.82,"N"],[109.47,1766.87,"JU"],[223.83,1766.87,"S"],[278.31,1766.87,"T "],[358.65,1766.87,"Y"],[415.91,1766.87,"O"],[487.32,1766.87,"U"],[552.92,1766.87,", THE MUSIC"],[232.59,1867.93,"AND THE F"],[721.93,1867.93,"L"],[773.04,1867.93,"OOR"]];
+const PAL=[["#0d0d0d","#ffffff","검정"],["#ffe600","#000000","노랑"],["#2540ff","#ffffff","파랑"]];
+const box=document.getElementById("p"),cv=document.getElementById("g"),ov=document.getElementById("o"),sw=document.getElementById("sw");
+const gl=cv.getContext("webgl2",{alpha:true,premultipliedAlpha:true})||cv.getContext("webgl",{alpha:true,premultipliedAlpha:true});
+const ctx=ov.getContext("2d");
+const es3=typeof WebGL2RenderingContext!=="undefined"&&gl instanceof WebGL2RenderingContext;
+let fg=[1,1,1],fgCss="#fff",t0=performance.now();
+
+/* palette */
+PAL.forEach((c,i)=>{const b=document.createElement("button");b.style.background=c[0];b.setAttribute("aria-label",c[2]);
+ b.onclick=e=>{e.stopPropagation();setPal(i)};sw.appendChild(b)});
+function setPal(i){const c=PAL[i];box.style.background=c[0];fgCss=c[1];
+ fg=[1,2,3].map(k=>parseInt(c[1].slice(k*2-1,k*2+1),16)/255);
+ [...sw.children].forEach((b,j)=>b.setAttribute("aria-pressed",j===i))}
+setPal(0);
+
+/* sizing */
+function fit(){let h=innerHeight-24-34-24,w=h*W/H;
+ if(w>innerWidth-24){w=innerWidth-24;h=w*H/W}
+ box.style.width=w+"px";box.style.height=h+"px";
+ const d=Math.min(devicePixelRatio||1,2);
+ cv.width=ov.width=Math.round(w*d);cv.height=ov.height=Math.round(h*d);
+ gl.viewport(0,0,cv.width,cv.height)}
+addEventListener("resize",fit);fit();
+
+/* GL: mesh-warp shader */
+const VS=`attribute vec2 a;uniform float s;uniform vec2 sz;varying vec2 v;
+void main(){v=a;vec2 p=a*sz;float cx=sz.x*.5;float dx=abs(p.x-cx);
+float wx=pow(max(0.,1.-dx/(sz.x*.58)),1.4);
+p.y+=s*380.*wx;
+gl_Position=vec4(p.x/sz.x*2.-1.,1.-p.y/sz.y*2.,0.,1.);}`;
+const FS=`precision mediump float;varying vec2 v;uniform sampler2D t;uniform vec3 c;
+void main(){float a=texture2D(t,v).a;gl_FragColor=vec4(c*a,a);}`;
+function sh(type,src){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);return o}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));
+gl.linkProgram(pr);gl.useProgram(pr);
+const NX=120,NY=190,V=new Float32Array((NX+1)*(NY+1)*2),I=new Uint16Array(NX*NY*6);
+for(let j=0,k=0;j<=NY;j++)for(let i=0;i<=NX;i++){V[k++]=i/NX;V[k++]=j/NY}
+for(let j=0,k=0;j<NY;j++)for(let i=0;i<NX;i++){const a=j*(NX+1)+i,b=a+1,c=a+NX+1,d=c+1;I.set([a,b,c,b,d,c],k);k+=6}
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,V,gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,"a");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);
+const uS=gl.getUniformLocation(pr,"s"),uSz=gl.getUniformLocation(pr,"sz"),uC=gl.getUniformLocation(pr,"c");
+gl.uniform2f(uSz,W,H);
+const tex=gl.createTexture();
+
+function buildTex(){
+ const S=Math.min(2,gl.getParameter(gl.MAX_TEXTURE_SIZE)/H),c=document.createElement("canvas");
+ c.width=Math.round(W*S);c.height=Math.round(H*S);
+ const x=c.getContext("2d");x.scale(S,S);x.fillStyle="#fff";x.textBaseline="alphabetic";
+ x.font="900 84.21px Montserrat, Montserrat-Black, sans-serif";
+ LINES.forEach(l=>x.fillText(l[2],l[0],l[1]));
+ gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ if(es3){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}
+ else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)}
+
+/* motion: pull down (ease-in) -> release -> damped spring */
+const REST=.5,PULL=1.1,SPR=2.9,TOT=REST+PULL+SPR,WN=4.5,ZE=.28,WD=WN*Math.sqrt(1-ZE*ZE),TRAVEL=1300;
+function state(t){
+ t%=TOT;
+ if(t<REST)return{q:0,v:0,sq:0};
+ t-=REST;
+ if(t<PULL){const u=t/PULL;return{q:Math.pow(u,2.2),v:2.2*Math.pow(u,1.2)/PULL,sq:0}}
+ t-=PULL;
+ const e=Math.exp(-ZE*WN*t);
+ let q=e*(Math.cos(WD*t)+ZE*WN/WD*Math.sin(WD*t)),v=-(WN*WN/WD)*e*Math.sin(WD*t);
+ const f=t>2.4?1-(t-2.4)/.5*(t-2.4)/.5*(3-2*(t-2.4)/.5):1;
+ return{q:q*f,v:v*f,sq:Math.exp(-t*10)}}
+const FAN=[[-10,.55],[-6,.8],[-2.5,1],[2.5,.92],[6,.72],[10,.5]];
+function draw(now){
+ const st=state((now-t0)/1000),q=st.q;
+ const s=q>=0?q:q*.6,pb=q>=0?q:q*.25,by=CY+pb*TRAVEL;
+ gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.uniform1f(uS,s);gl.uniform3f(uC,fg[0],fg[1],fg[2]);
+ gl.drawElements(gl.TRIANGLES,I.length,gl.UNSIGNED_SHORT,0);
+ const k=ov.width/W;ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,W,H);
+ const sy=(1+.3*Math.min(1,Math.abs(st.v)/3.5))*(1-.25*st.sq),sx=1/sy,ry=R*sy;
+ ctx.strokeStyle=fgCss;ctx.fillStyle=fgCss;ctx.lineWidth=2.4;
+ FAN.forEach(f=>{const a=f[0]*Math.PI/180,x0=CX+Math.sin(a)*R*sx,y0=by-Math.cos(a)*ry,L=Math.max(0,y0/Math.cos(a))*f[1];
+  if(L<2)return;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0+Math.sin(a)*L,y0-Math.cos(a)*L);ctx.stroke()});
+ ctx.beginPath();ctx.ellipse(CX,by,R*sx,ry,0,0,Math.PI*2);ctx.fill();
+ requestAnimationFrame(draw)}
+
+box.addEventListener("click",()=>{t0=performance.now()});
+Promise.race([document.fonts.load("900 84px Montserrat"),new Promise(r=>setTimeout(r,4000))]).then(()=>{
+ buildTex();requestAnimationFrame(draw);
+ document.fonts.addEventListener("loadingdone",buildTex)});
+</script>
+</body>
+</html>
+
+
+
